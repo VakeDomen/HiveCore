@@ -13,10 +13,6 @@
       <change beforePath="$PROJECT_DIR$/../.env.sample" beforeDir="false" />
       <change beforePath="$PROJECT_DIR$/../Cargo.toml" beforeDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/upr/famnit/Main.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/upr/famnit/Main.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/upr/famnit/components/RequestQue.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/upr/famnit/components/RequestQue.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/upr/famnit/managers/DatabaseManager.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/upr/famnit/managers/DatabaseManager.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/upr/famnit/managers/connections/Client.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/upr/famnit/managers/connections/Client.java" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/main/java/upr/famnit/managers/connections/Management.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/upr/famnit/managers/connections/Management.java" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/../LICENSE" beforeDir="false" />
       <change beforePath="$PROJECT_DIR$/../README.md" beforeDir="false" />
@@ -224,7 +220,7 @@
       <workItem from="1764068603033" duration="11396000" />
       <workItem from="1764343115184" duration="6187000" />
       <workItem from="1764578001049" duration="14199000" />
-      <workItem from="1765791622806" duration="5536000" />
+      <workItem from="1765791622806" duration="9935000" />
     </task>
     <servers />
   </component>

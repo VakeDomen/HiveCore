@@ -106,6 +106,7 @@ public class Management implements Runnable {
                 case "/queue" -> handleQueueRoute();
                 case "/block" -> handleWorkerBlockRoute();
                 case "/allow"->handleWorkerWhiteList();
+                case "/allow/list"-> handleAllowInfo();
                 case "/exclusive"->handleExclusiveList();
                 case null, default -> respond(ResponseFactory.NotFound());
             }
@@ -117,6 +118,127 @@ public class Management implements Runnable {
         }
         Logger.success("Management request finished");
     }
+
+    private void handleAllowInfo() throws SQLException, IOException {
+        switch (clientRequest.getRequest().getMethod()){
+            case "GET" -> getInfo();
+        }
+    }
+
+
+    /**
+     * Handles a request to retrieve information about an API key.
+     * <p>
+     * The requester must provide a valid {@code Authorization} header using the
+     * {@code Bearer <token>} scheme. The token is used to identify the requesting key.
+     * </p>
+     *
+     * <p>
+     * By default, the requester can only retrieve information about their own key.
+     * If the requester has the {@link Role#Admin} role, they may optionally specify
+     * a different target key in the request body.
+     * </p>
+     *
+     * <p>
+     * Optional JSON request body format:
+     * <pre>
+     * {
+     *   "targetKeyValue": "some-key-value"
+     * }
+     * </pre>
+     * </p>
+     *
+     * <p>
+     * The response contains:
+     * <ul>
+     *   <li>The target key name</li>
+     *   <li>A list of allowed models</li>
+     *   <li>A list of exclusive models</li>
+     * </ul>
+     * </p>
+     *
+     * <p>
+     * Error responses:
+     * <ul>
+     *   <li>{@code 400 Bad Request} – missing/invalid authorization header or target key not found</li>
+     *   <li>{@code 405 Method Not Allowed} – invalid token or insufficient permissions</li>
+     * </ul>
+     * </p>
+     *
+     * @throws IOException  if an I/O error occurs while reading the request or sending the response
+     * @throws SQLException if a database access error occurs while retrieving key or model data
+     */
+
+    private void getInfo() throws IOException, SQLException {
+        String authHeader = clientRequest.getRequest().getHeader("Authorization");
+
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            respond(ResponseFactory.BadRequest());
+            return;
+        }
+
+        String token = authHeader.substring("Bearer ".length()).trim();
+        Key requester = DatabaseManager.getKeyByValue(token);
+
+        if (requester == null) {
+            respond(ResponseFactory.MethodNotAllowed());
+            return;
+        }
+
+        // Read optional body
+        String body = new String(clientRequest.getRequest().getBody(), StandardCharsets.UTF_8);
+        JsonObject jsonObject = body.isEmpty() ? null : JsonParser.parseString(body).getAsJsonObject();
+
+        Key targetKey = requester;
+
+        // Optional: admin can query another key
+        if (jsonObject != null && jsonObject.has("targetKeyValue")) {
+            String targetKeyValue = jsonObject.get("targetKeyValue").getAsString();
+
+            // Non-admins can only query themselves
+            if (!targetKeyValue.equals(token) && requester.getRole() != Role.Admin) {
+                respond(ResponseFactory.MethodNotAllowed());
+                return;
+            }
+
+            targetKey = DatabaseManager.getKeyByValue(targetKeyValue);
+            if (targetKey == null) {
+                respond(ResponseFactory.BadRequest());
+                return;
+            }
+        }
+        String val = targetKey.getValue();
+
+
+        ArrayList<String> allowedModels =
+                DatabaseManager.getAllowedModelsForKey(val);
+
+        JsonArray modelsArray = new JsonArray();
+        for (String model : allowedModels) {
+            modelsArray.add(model);
+        }
+        ArrayList<String> exclusiveModels=
+                DatabaseManager.getExclusiveModelsForKey(val);
+        JsonArray exclusiveModel = new JsonArray();
+        for(String model: exclusiveModels){
+            exclusiveModel.add(model);
+        }
+
+        JsonObject response = new JsonObject();
+        response.addProperty("keyName", targetKey.getName());
+        response.add("allowedModels", modelsArray);
+        response.add("Exclusive models", exclusiveModel);
+
+        respond(ResponseFactory.Ok(
+                response.toString().getBytes(StandardCharsets.UTF_8)
+        ));
+
+        Logger.log(
+                "Returned " + allowedModels.size() + " allowed models for key " + targetKey.getName(),
+                LogLevel.info
+        );
+    }
+
 
 
     /**
