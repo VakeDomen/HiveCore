@@ -1,10 +1,14 @@
 package upr.famnit.components;
 
+import upr.famnit.managers.DatabaseManager;
+import upr.famnit.util.LogLevel;
 import upr.famnit.util.Logger;
 import upr.famnit.util.StreamUtil;
 
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -94,11 +98,16 @@ public class RequestQue {
      * @param request the {@link ClientRequest} to be added
      * @return {@code true} if the task was successfully added; {@code false} otherwise
      */
-    public static boolean addTask(ClientRequest request) {
+    public static boolean addTask(ClientRequest request) throws SQLException {
         if (request.getRequest().getProtocol().equals("HIVE")) {
             return false;
         }
-
+        String model = extractModel(request);
+        String token = extractToken(request);
+        if(!isAllowedForModel(model,token)){
+            Logger.log("Model not allowed for the person", LogLevel.error);
+            return false;
+        }
         if (request.getRequest().getHeaders().containsKey("node")) {
             return addToQueByNode(request);
         } else {
@@ -235,6 +244,90 @@ public class RequestQue {
         }
 
         return null;
+    }
+    /**
+     * Extracts the model name from the JSON request body.
+     *
+     * <p>This expects the request body to contain a JSON key named {@code "model"}.
+     * If the key is missing or unreadable, {@code null} is returned.</p>
+     *
+     * @param request the {@link ClientRequest} whose model should be extracted
+     * @return the model name, or {@code null} if not found
+     */
+    public static String extractModel(ClientRequest request) {
+        return StreamUtil.getValueFromJSONBody("model", request.getRequest().getBody());
+    }
+
+    /**
+     * Extracts a Bearer token from the request's {@code Authorization} header.
+     *
+     * <p>The header must be in the format:</p>
+     * <pre>
+     * Authorization: Bearer &lt;token&gt;
+     * </pre>
+     *
+     * <p>If the header is missing, malformed, or does not begin with "Bearer ",
+     * {@code null} is returned.</p>
+     *
+     * @param request the {@link ClientRequest} containing the Authorization header
+     * @return the extracted token, or {@code null} if not present or invalid
+     */
+    public static String extractToken(ClientRequest request) {
+        String auth = request.getRequest().getHeaders().get("Authorization");
+        if (auth == null) return null;
+        if (!auth.startsWith("Bearer ")) return null;
+        return auth.substring("Bearer ".length()).trim();
+    }
+
+    /**
+     * Determines whether a given key is allowed to access a specific model.
+     *
+     * <p><b>Permission rules (evaluated in order of precedence):</b></p>
+     *
+     * <ol>
+     *   <li><b>Global exclusivity (strongest rule):</b><br>
+     *       If the model is exclusive to a different key, access is denied.
+     *       If the model is not exclusive or is exclusive to this key, evaluation continues.</li>
+     *
+     *   <li><b>Block list (hard deny):</b><br>
+     *       If the model appears in the key's block list, access is denied.</li>
+     *
+     *   <li><b>Allow list (conditional whitelist):</b><br>
+     *       If the allow list is non-empty, the model must be present in it.
+     *       If the allow list is empty, all non-blocked models are permitted.</li>
+     * </ol>
+     *
+     * <p>This method retrieves exclusivity, allow-list, and block-list data
+     * from the database on each invocation.</p>
+     *
+     * @param keyValue the key requesting access to the model
+     * @param modelName the model being requested
+     *
+     * @return {@code true} if access is permitted; {@code false} otherwise
+     *
+     * @throws SQLException if permission or exclusivity data cannot be retrieved
+     */
+    public static synchronized boolean isAllowedForModel(String keyValue, String modelName ) throws SQLException {
+        //Vičič special
+        String exclusiveOwner = DatabaseManager.getExclusiveOwnerForModel(modelName);
+        if (exclusiveOwner != null && !exclusiveOwner.equals(keyValue)) {
+            Logger.warn("Model '" + modelName + "' is exclusive to another key.");
+            return false;
+        }
+        //Black list
+        if (DatabaseManager.getBlockedModelsForKey(keyValue).contains(modelName)) {
+            Logger.info("Model '" + modelName + "' is blocked for key " + keyValue);
+            return false;
+        }
+
+        //White list
+        ArrayList<String> allow = DatabaseManager.getAllowedModelsForKey(keyValue);
+        if (!allow.isEmpty() && !allow.contains(modelName)) {
+            Logger.info("Model '" + modelName + "' not in allow list for key " + keyValue);
+            return false;
+        }
+
+        return true;
     }
 
 }

@@ -1,6 +1,7 @@
 package upr.famnit.managers.connections;
 
 import upr.famnit.components.*;
+import upr.famnit.util.LogLevel;
 import upr.famnit.util.Logger;
 import upr.famnit.util.StreamUtil;
 
@@ -9,6 +10,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.sql.SQLException;
 
 /**
  * The {@code ClientConnectionManager} class is responsible for handling incoming client connections.
@@ -76,21 +78,25 @@ public class Client implements Runnable {
             Logger.error("Failed reading client request (" + clientSocket.getRemoteSocketAddress() + "): " + e.getMessage());
             return;
         }
-
-        if (!RequestQue.addTask(cr)) {
-            Logger.error("Closing request due to invalid structure (" + clientSocket.getRemoteSocketAddress() + ")");
-            Response failedResponse = ResponseFactory.MethodNotAllowed();
-            try {
-                StreamUtil.sendResponse(cr.getClientSocket().getOutputStream(), failedResponse);
-            } catch (IOException e) {
-                Logger.error("Unable to respond to the client (" + clientSocket.getRemoteSocketAddress() + "): " + e.getMessage());
+        try {
+            if (!RequestQue.addTask(cr)) {
+                Logger.error("Closing request due to invalid structure (" + clientSocket.getRemoteSocketAddress() + ")");
+                Response failedResponse = ResponseFactory.MethodNotAllowed();
+                try {
+                    StreamUtil.sendResponse(cr.getClientSocket().getOutputStream(), failedResponse);
+                } catch (IOException e) {
+                    Logger.error("Unable to respond to the client (" + clientSocket.getRemoteSocketAddress() + "): " + e.getMessage());
+                }
+                try {
+                    cr.getClientSocket().close();
+                } catch (IOException e) {
+                    Logger.error("Unable to close connection to the client (" + clientSocket.getRemoteSocketAddress() + "): " + e.getMessage());
+                }
+                cr.getRequest().log();
             }
-            try {
-                cr.getClientSocket().close();
-            } catch (IOException e) {
-                Logger.error("Unable to close connection to the client (" + clientSocket.getRemoteSocketAddress() + "): " + e.getMessage());
-            }
-            cr.getRequest().log();
+        } catch (SQLException e) {
+            Logger.log("Rejecting request because the database failed from:" +clientSocket.getRemoteSocketAddress()+ " "+e.getMessage() );
+            rejectRequest(clientSocket);
         }
     }
 
@@ -110,4 +116,25 @@ public class Client implements Runnable {
             Logger.error("Could not send rejection response to socket: " + clientSocket.getInetAddress());
         }
     }
+
+    private void rejectInvalidRequest(ClientRequest cr) {
+        Logger.error("Closing request due to invalid structure (" +
+                cr.getClientSocket().getRemoteSocketAddress() + ")");
+        Response failed = ResponseFactory.MethodNotAllowed();
+
+        try {
+            StreamUtil.sendResponse(cr.getClientSocket().getOutputStream(), failed);
+        } catch (IOException e) {
+            Logger.error("Unable to respond to client: " + e.getMessage());
+        }
+
+        try {
+            cr.getClientSocket().close();
+        } catch (IOException e) {
+            Logger.error("Unable to close client socket: " + e.getMessage());
+        }
+
+        cr.getRequest().log();
+    }
+
 }
